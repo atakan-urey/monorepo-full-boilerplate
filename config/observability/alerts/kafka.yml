@@ -1,0 +1,78 @@
+# Kafka Alert Rules
+# Alerts for Kafka message broker health
+
+groups:
+  - name: kafka_health
+    interval: 30s
+    rules:
+      # ============ Consumer Lag ============
+      
+      - alert: KafkaConsumerLagHigh
+        expr: kafka_consumer_group_lag > 1000
+        for: 5m
+        labels:
+          severity: warning
+          category: messaging
+        annotations:
+          summary: "High consumer lag for {{ $labels.topic }}"
+          description: "Consumer group {{ $labels.group }} has lag of {{ $value }} messages on topic {{ $labels.topic }}"
+          runbook: "Scale up consumers or check for slow processing"
+
+      - alert: KafkaConsumerLagCritical
+        expr: kafka_consumer_group_lag > 10000
+        for: 2m
+        labels:
+          severity: critical
+          category: messaging
+        annotations:
+          summary: "Critical consumer lag for {{ $labels.topic }}"
+          description: "Consumer lag exceeds 10k messages - messages may be lost or significantly delayed"
+          runbook: "Immediate action required - add consumers or investigate blocking issues"
+
+      # ============ Broker Health ============
+      
+      - alert: KafkaBrokerDown
+        expr: kafka_brokers < 1
+        for: 1m
+        labels:
+          severity: critical
+          category: infrastructure
+        annotations:
+          summary: "Kafka broker is down"
+          description: "No Kafka brokers are available"
+          runbook: "Check Kafka container and ZooKeeper connectivity"
+
+      - alert: KafkaUnderReplicatedPartitions
+        expr: kafka_topic_partition_under_replicated_partition > 0
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "Kafka has under-replicated partitions"
+          description: "{{ $value }} partitions are under-replicated"
+          runbook: "Check broker health and network connectivity"
+
+      # ============ Producer Health ============
+      
+      - alert: KafkaProducerErrors
+        expr: rate(kafka_producer_request_rate{error="true"}[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          category: messaging
+        annotations:
+          summary: "Kafka producer errors detected"
+          description: "Producer is experiencing errors sending messages"
+          runbook: "Check broker connectivity and topic configuration"
+
+      - alert: KafkaProducerHighLatency
+        expr: histogram_quantile(0.95, rate(kafka_producer_request_latency_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High Kafka producer latency"
+          description: "95th percentile produce latency is above 1s"
+          runbook: "Check broker load and network latency"

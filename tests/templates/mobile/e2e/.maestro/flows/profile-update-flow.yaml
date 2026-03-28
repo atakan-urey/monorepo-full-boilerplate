@@ -1,0 +1,51 @@
+# Profile Update Flow E2E Test
+# Tests user profile viewing and updating
+
+appId: ${APP_ID}
+---
+# Run login sub-flow first
+- runFlow: ./subflows/login-subflow.yaml
+
+# Navigate to profile
+- tapOn:
+    id: "tab-profile"
+- assertVisible: "Profile"
+
+# Tap edit profile
+- tapOn:
+    id: "edit-profile-button"
+- assertVisible: "Edit Profile"
+
+# Update name
+- tapOn:
+    id: "name-input"
+- clearText
+- inputText: "Updated Name"
+- hideKeyboard
+
+# Update bio
+- tapOn:
+    id: "bio-input"
+- clearText
+- inputText: "This is my updated bio"
+- hideKeyboard
+
+# Scroll to save button if needed
+- scrollUntilVisible:
+    element: "Save"
+    direction: DOWN
+
+# Save changes
+- tapOn:
+    id: "save-button"
+
+# Wait for save
+- wait: 2000
+
+# Verify success message
+- assertVisible: "Profile Updated|Saved"
+
+# Verify changes persisted
+- assertVisible: "Updated Name"
+
+- takeScreenshot: "profile-update-success"

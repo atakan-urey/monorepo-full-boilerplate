@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    // ============================================
+    // Target & Module
+    // ============================================
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+
+    // ============================================
+    // Strict Type Checking (all enabled)
+    // ============================================
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "noImplicitThis": true,
+    "useUnknownInCatchVariables": true,
+    "alwaysStrict": true,
+
+    // ============================================
+    // Code Quality - Unused Code Detection
+    // ============================================
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
+
+    // ============================================
+    // Type Safety Enhancements
+    // ============================================
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": false,
+
+    // ============================================
+    // Module & Import Handling
+    // ============================================
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // ============================================
+    // Output & Build
+    // ============================================
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "removeComments": false,
+    "skipLibCheck": true,
+
+    // ============================================
+    // Decorators (TypeORM, class-validator, etc.)
+    // ============================================
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
+    // ============================================
+    // Path Aliases
+    // ============================================
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "exclude": ["node_modules", "dist", ".next", "coverage", "**/*.spec.ts", "**/*.test.ts"]
+}

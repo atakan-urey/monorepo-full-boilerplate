@@ -1,0 +1,187 @@
+# E2E Test Docker Compose
+#
+# Full system setup for end-to-end testing with custom ports
+# to avoid conflicts with other Docker projects.
+#
+# Usage:
+#   # Using default ports
+#   docker compose -f tests/e2e/docker-compose.e2e.yml up -d
+#
+#   # Using custom .env file
+#   docker compose --env-file tests/e2e/.env.e2e -f tests/e2e/docker-compose.e2e.yml up -d
+#
+#   # Override specific port
+#   E2E_POSTGRES_PORT=5434 docker compose -f tests/e2e/docker-compose.e2e.yml up -d
+#
+#   # Cleanup
+#   docker compose -f tests/e2e/docker-compose.e2e.yml down -v
+
+name: ${PROJECT_NAME:-boilerplate}-e2e
+
+services:
+  # ===========================================
+  # Infrastructure Services
+  # ===========================================
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${PROJECT_NAME:-boilerplate}-e2e-postgres
+    ports:
+      - '${E2E_POSTGRES_PORT:-5433}:5432'
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-test_db}
+      POSTGRES_USER: ${POSTGRES_USER:-test}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-test}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-test} -d ${POSTGRES_DB:-test_db}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - e2e-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: ${PROJECT_NAME:-boilerplate}-e2e-redis
+    ports:
+      - '${E2E_REDIS_PORT:-6380}:6379'
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - e2e-network
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: ${PROJECT_NAME:-boilerplate}-e2e-zookeeper
+    ports:
+      - '${E2E_ZOOKEEPER_PORT:-2182}:2181'
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ['CMD', 'nc', '-z', 'localhost', '2181']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - e2e-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: ${PROJECT_NAME:-boilerplate}-e2e-kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - '${E2E_KAFKA_PORT:-9094}:9092'
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:${E2E_KAFKA_PORT:-9094}
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD', 'kafka-topics', '--bootstrap-server', 'localhost:9092', '--list']
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - e2e-network
+
+  # ===========================================
+  # Application Services (Example)
+  # ===========================================
+  # Uncomment and configure for your specific services
+
+  # api-gateway:
+  #   build:
+  #     context: ../../packages/backend/api-template
+  #     dockerfile: Dockerfile
+  #   container_name: ${PROJECT_NAME:-boilerplate}-e2e-api
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     kafka:
+  #       condition: service_healthy
+  #   ports:
+  #     - "${E2E_API_PORT:-3100}:3000"
+  #   environment:
+  #     NODE_ENV: test
+  #     DATABASE_URL: postgres://${POSTGRES_USER:-test}:${POSTGRES_PASSWORD:-test}@postgres:5432/${POSTGRES_DB:-test_db}
+  #     REDIS_URL: redis://redis:6379
+  #     KAFKA_BROKERS: kafka:29092
+  #     JWT_SECRET: test-jwt-secret-for-e2e
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #   networks:
+  #     - e2e-network
+
+  # web-app:
+  #   build:
+  #     context: ../../packages/frontend/nextjs-template
+  #     dockerfile: Dockerfile
+  #     args:
+  #       NEXT_PUBLIC_API_URL: http://api-gateway:3000
+  #   container_name: ${PROJECT_NAME:-boilerplate}-e2e-web
+  #   depends_on:
+  #     - api-gateway
+  #   ports:
+  #     - "${E2E_WEB_PORT:-3101}:3000"
+  #   environment:
+  #     NODE_ENV: test
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:3000"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #   networks:
+  #     - e2e-network
+
+# ===========================================
+# Networks
+# ===========================================
+networks:
+  e2e-network:
+    name: ${PROJECT_NAME:-boilerplate}-e2e-network
+    driver: bridge
+
+# ===========================================
+# Volumes
+# ===========================================
+volumes:
+  postgres_data:
+    name: ${PROJECT_NAME:-boilerplate}_e2e_postgres_data
+  redis_data:
+    name: ${PROJECT_NAME:-boilerplate}_e2e_redis_data
+  zookeeper_data:
+    name: ${PROJECT_NAME:-boilerplate}_e2e_zookeeper_data
+  zookeeper_log:
+    name: ${PROJECT_NAME:-boilerplate}_e2e_zookeeper_log
+  kafka_data:
+    name: ${PROJECT_NAME:-boilerplate}_e2e_kafka_data

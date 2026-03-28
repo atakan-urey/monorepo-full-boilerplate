@@ -1,0 +1,85 @@
+{
+  "name": "my-boilerplates",
+  "version": "1.0.3",
+  "private": true,
+  "description": "Professional monorepo boilerplate with pnpm workspace",
+  "author": "Atakan",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "test:unit": "turbo run test",
+    "test:integration": "echo 'No integration tests configured yet'",
+    "test:e2e": "echo 'No e2e tests configured yet'",
+    "test:security": "jest --config tests/templates/backend/jest.config.js --testPathPattern=security",
+    "test:a11y": "vitest run tests/templates/frontend/examples/accessibility.test.tsx",
+    "test:visual": "playwright test tests/templates/e2e/visual-regression.e2e.ts",
+    "lint": "turbo run lint",
+    "lint:fix": "pnpm --recursive lint:fix",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "clean": "turbo run clean && rimraf node_modules",
+    "prepare": "husky install",
+    "typecheck": "turbo run typecheck",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f",
+    "db:diagram": "tsx scripts/generate-db-diagram.ts",
+    "start:wizard": "tsx scripts/getting-started.ts",
+    "test:coverage": "turbo run test:coverage",
+    "coverage:report": "./scripts/report-coverage.sh"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@eslint/js": "^9.39.2",
+    "@jest/globals": "^29.7.0",
+    "@playwright/test": "^1.52.0",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^25.2.0",
+    "@types/supertest": "^6.0.2",
+    "@types/uuid": "^10.0.0",
+    "eslint": "^9.39.2",
+    "eslint-config-prettier": "^10.1.8",
+    "fast-check": "^4.0.0",
+    "glob": "^11.0.0",
+    "husky": "^9.1.7",
+    "jest-axe": "^9.0.0",
+    "lint-staged": "^16.2.7",
+    "msw": "^2.7.0",
+    "prettier": "^3.8.1",
+    "prettier-plugin-tailwindcss": "^0.7.2",
+    "rimraf": "^6.1.2",
+    "supertest": "^7.1.0",
+    "tsx": "^4.19.0",
+    "turbo": "^2.8.17",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.54.0",
+    "uuid": "^11.1.0",
+    "vitest": "^3.2.3"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yaml,yml}": [
+      "prettier --write"
+    ]
+  },
+  "pnpm": {
+    "overrides": {
+      "lodash": "^4.17.23",
+      "undici": "^6.23.0",
+      "fast-xml-parser": "^5.3.4",
+      "@isaacs/brace-expansion": "^5.0.1",
+      "@types/react": "^19.2.10",
+      "@types/react-dom": "^19.2.3"
+    }
+  }
+}

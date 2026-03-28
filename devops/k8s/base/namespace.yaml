@@ -1,0 +1,8 @@
+# Replace "boilerplate" with your project name when cloning this template.
+# K8s overlays (overlays/dev, overlays/prod) can override this via Kustomize.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: boilerplate
+  labels:
+    app.kubernetes.io/name: boilerplate

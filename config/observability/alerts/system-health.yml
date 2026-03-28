@@ -1,0 +1,212 @@
+# System Health Alert Rules
+# Infrastructure and service availability alerts
+#
+# Metric naming convention: {service_name}_{metric_name}
+# Example: api_service_http_requests_total
+
+groups:
+  - name: system_health
+    interval: 30s
+    rules:
+      # ============ Service Availability ============
+
+      - alert: ServiceDown
+        expr: up{job=~".*-service|api.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: 'Service {{ $labels.job }} is down'
+          description: 'Service {{ $labels.job }} has been down for more than 1 minute.'
+          runbook: "1. Check if container is running: docker ps\n2. Check logs: docker logs <container>\n3. Restart if needed: docker restart <container>"
+
+      - alert: ServiceHighRestartRate
+        expr: changes(process_start_time_seconds{job=~".*-service"}[1h]) > 3
+        for: 5m
+        labels:
+          severity: warning
+          category: stability
+        annotations:
+          summary: 'Service {{ $labels.job }} is restarting frequently'
+          description: 'Service has restarted {{ $value }} times in the last hour'
+          runbook: 'Check for crashes in logs and memory issues'
+
+      # ============ Performance ============
+
+      - alert: HighCPUUsage
+        expr: rate(process_cpu_seconds_total{job=~".*-service"}[5m]) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: 'High CPU usage on {{ $labels.job }}'
+          description: 'CPU usage is above 80% (current: {{ $value | printf "%.1f" }}%)'
+          runbook: 'Profile the application to find CPU-intensive operations'
+
+      - alert: HighMemoryUsage
+        expr: process_resident_memory_bytes{job=~".*-service"} / 1024 / 1024 > 512
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: 'High memory usage on {{ $labels.job }}'
+          description: 'Memory usage is above 512MB (current: {{ $value | printf "%.0f" }}MB)'
+          runbook: 'Check for memory leaks, consider increasing limits or optimizing'
+
+      - alert: CriticalMemoryUsage
+        expr: process_resident_memory_bytes{job=~".*-service"} / 1024 / 1024 > 1024
+        for: 2m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: 'Critical memory usage on {{ $labels.job }}'
+          description: 'Memory usage exceeds 1GB, service may crash'
+          runbook: 'Immediate action required - restart service and investigate'
+
+      # ============ HTTP Metrics ============
+      # Uses api_service_ prefix from prom-client metrics
+
+      - alert: HighHTTPErrorRate
+        expr: |
+          (
+            sum(rate(api_service_http_request_errors_total{error_type="server_error"}[5m])) by (job)
+            /
+            sum(rate(api_service_http_requests_total[5m])) by (job)
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          category: errors
+        annotations:
+          summary: 'High HTTP 5xx error rate on {{ $labels.job }}'
+          description: 'More than 5% of requests are returning 5xx errors ({{ $value | humanizePercentage }})'
+          runbook: 'Check application logs for error details'
+
+      - alert: HighHTTP4xxRate
+        expr: |
+          (
+            sum(rate(api_service_http_request_errors_total{error_type="client_error"}[5m])) by (job)
+            /
+            sum(rate(api_service_http_requests_total[5m])) by (job)
+          ) > 0.20
+        for: 5m
+        labels:
+          severity: warning
+          category: errors
+        annotations:
+          summary: 'High HTTP 4xx rate on {{ $labels.job }}'
+          description: 'More than 20% of requests are returning 4xx errors'
+          runbook: 'Check for invalid requests or authentication issues'
+
+      - alert: SlowResponseTime
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(api_service_http_request_duration_seconds_bucket{job=~".*-service"}[5m])) by (le, job)
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: 'Slow response time on {{ $labels.job }}'
+          description: '95th percentile response time is above 1s ({{ $value | printf "%.2f" }}s)'
+          runbook: 'Check database queries, external API calls, and CPU usage'
+
+      - alert: VerySlowResponseTime
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(api_service_http_request_duration_seconds_bucket{job=~".*-service"}[5m])) by (le, job)
+          ) > 5
+        for: 2m
+        labels:
+          severity: critical
+          category: performance
+        annotations:
+          summary: 'Very slow response time on {{ $labels.job }}'
+          description: '95th percentile response time exceeds 5s'
+          runbook: 'Immediate investigation required - possible service degradation'
+
+      # ============ Rate Limiting ============
+
+      - alert: HighRateLimitBlocks
+        expr: sum(rate(api_service_rate_limit_blocked_total[5m])) by (job) > 10
+        for: 5m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: 'High rate limit blocks on {{ $labels.job }}'
+          description: 'More than 10 requests/sec are being rate limited'
+          runbook: 'Check for potential DDoS or misconfigured clients'
+
+      # ============ Database ============
+
+      - alert: DatabaseConnectionPoolExhausted
+        expr: |
+          (
+            api_service_database_pool_active_connections
+            /
+            api_service_database_pool_max_connections
+          ) > 0.9
+        for: 2m
+        labels:
+          severity: critical
+          category: infrastructure
+        annotations:
+          summary: 'Database connection pool nearly exhausted for {{ $labels.job }}'
+          description: 'Connection pool is {{ $value | humanizePercentage }} full'
+          runbook: 'Increase pool size or check for connection leaks'
+
+      - alert: DatabaseQuerySlow
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(api_service_database_query_duration_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: 'Slow database queries detected'
+          description: '95th percentile query time is above 1s'
+          runbook: 'Review slow query logs and add indexes if needed'
+
+      - alert: DatabaseConnectionWaiting
+        expr: api_service_database_pool_waiting_requests > 5
+        for: 2m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: 'Database connection pool has waiting requests'
+          description: '{{ $value }} requests waiting for database connections'
+          runbook: 'Consider increasing pool size'
+
+      # ============ Queue Metrics ============
+
+      - alert: QueueBacklogGrowing
+        expr: |
+          delta(api_service_queue_messages_pending[10m]) > 100
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: 'Message queue backlog is growing'
+          description: 'Queue backlog increased by {{ $value }} messages in 10 minutes'
+          runbook: 'Check consumer health and processing capacity'
+
+      - alert: HighQueueProcessingErrors
+        expr: sum(rate(api_service_queue_messages_failed_total[5m])) by (queue_name) > 1
+        for: 5m
+        labels:
+          severity: warning
+          category: errors
+        annotations:
+          summary: 'High queue processing error rate for {{ $labels.queue_name }}'
+          description: 'More than 1 message/sec failing in queue {{ $labels.queue_name }}'
+          runbook: 'Check error logs and dead letter queue'

@@ -1,0 +1,29 @@
+# Login Sub-flow
+# Reusable login flow for other tests
+
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+
+- assertVisible: "Welcome"
+
+- tapOn:
+    id: "login-button"
+
+- tapOn:
+    id: "email-input"
+- inputText: ${EMAIL:-test@example.com}
+- hideKeyboard
+
+- tapOn:
+    id: "password-input"
+- inputText: ${PASSWORD:-TestPassword123!}
+- hideKeyboard
+
+- tapOn:
+    id: "submit-button"
+
+- wait: 2000
+
+- assertVisible: "Home"

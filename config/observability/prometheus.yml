@@ -1,0 +1,71 @@
+# Prometheus Configuration
+# Scrapes metrics from microservices
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'app-cluster'
+    environment: '${NODE_ENV:-development}'
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+# Load alert rules
+rule_files:
+  - "/etc/prometheus/alerts/*.yml"
+
+# Scrape configurations
+scrape_configs:
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Node Exporter (system metrics)
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  # API Services (Express/Node.js)
+  # Uses Docker Compose service name. For K8s, replace with service discovery or pod annotations.
+  - job_name: 'api-service'
+    static_configs:
+      - targets: ['api:3000']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # Example: Multiple services
+  # - job_name: 'auth-service'
+  #   static_configs:
+  #     - targets: ['host.docker.internal:3001']
+  #   metrics_path: '/metrics'
+
+  # - job_name: 'user-service'
+  #   static_configs:
+  #     - targets: ['host.docker.internal:3002']
+  #   metrics_path: '/metrics'
+
+  # Kafka Exporter (if using Kafka)
+  # - job_name: 'kafka'
+  #   static_configs:
+  #     - targets: ['kafka-exporter:9308']
+
+  # Redis Exporter
+  # - job_name: 'redis'
+  #   static_configs:
+  #     - targets: ['redis-exporter:9121']
+
+  # PostgreSQL Exporter
+  # - job_name: 'postgres'
+  #   static_configs:
+  #     - targets: ['postgres-exporter:9187']
+
+  # MongoDB Exporter
+  # - job_name: 'mongodb'
+  #   static_configs:
+  #     - targets: ['mongodb-exporter:9216']

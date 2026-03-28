@@ -1,0 +1,22 @@
+# Smoke Test Suite
+# Quick tests to verify app is functioning
+
+appId: ${APP_ID}
+---
+# Launch and verify app starts
+- launchApp:
+    clearState: true
+- assertVisible: "Welcome|Login|Home"
+- takeScreenshot: "smoke-app-launch"
+
+# Verify basic navigation works
+- tapOn:
+    text: ".*"
+    index: 0
+    optional: true
+- wait: 1000
+- takeScreenshot: "smoke-first-interaction"
+
+# Verify no crash after 5 seconds
+- wait: 5000
+- takeScreenshot: "smoke-stability"

@@ -1,0 +1,120 @@
+name: ${PROJECT_NAME:-boilerplate}-dev
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${PROJECT_NAME:-boilerplate}-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-myapp}
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-postgres}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network-dev
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: ${PROJECT_NAME:-boilerplate}-redis-dev
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data_dev:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network-dev
+
+  # Kafka & Zookeeper (optional - uncomment if needed)
+  # zookeeper:
+  #   image: confluentinc/cp-zookeeper:7.5.0
+  #   container_name: ${PROJECT_NAME:-boilerplate}-zookeeper-dev
+  #   environment:
+  #     ZOOKEEPER_CLIENT_PORT: 2181
+  #     ZOOKEEPER_TICK_TIME: 2000
+  #   ports:
+  #     - '2181:2181'
+  #   volumes:
+  #     - zookeeper_data_dev:/var/lib/zookeeper/data
+  #     - zookeeper_log_dev:/var/lib/zookeeper/log
+  #   networks:
+  #     - app-network-dev
+
+  # kafka:
+  #   image: confluentinc/cp-kafka:7.5.0
+  #   container_name: ${PROJECT_NAME:-boilerplate}-kafka-dev
+  #   depends_on:
+  #     - zookeeper
+  #   environment:
+  #     KAFKA_BROKER_ID: 1
+  #     KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+  #     KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+  #     KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+  #   ports:
+  #     - '9092:9092'
+  #   volumes:
+  #     - kafka_data_dev:/var/lib/kafka/data
+  #   networks:
+  #     - app-network-dev
+
+  # kafka-ui:
+  #   image: provectuslabs/kafka-ui:latest
+  #   container_name: ${PROJECT_NAME:-boilerplate}-kafka-ui-dev
+  #   depends_on:
+  #     - kafka
+  #   environment:
+  #     KAFKA_CLUSTERS_0_NAME: local
+  #     KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+  #   ports:
+  #     - '8081:8080'
+  #   networks:
+  #     - app-network-dev
+
+  # Meilisearch (optional - uncomment if needed)
+  # meilisearch:
+  #   image: getmeili/meilisearch:v1.11
+  #   container_name: ${PROJECT_NAME:-boilerplate}-meilisearch-dev
+  #   environment:
+  #     MEILI_ENV: development
+  #     MEILI_MASTER_KEY: masterKey_dev_only
+  #     MEILI_NO_ANALYTICS: 'true'
+  #   ports:
+  #     - '7700:7700'
+  #   volumes:
+  #     - meilisearch_data_dev:/meili_data
+  #   networks:
+  #     - app-network-dev
+
+volumes:
+  postgres_data_dev:
+    name: ${PROJECT_NAME:-boilerplate}_postgres_data_dev
+  redis_data_dev:
+    name: ${PROJECT_NAME:-boilerplate}_redis_data_dev
+  # zookeeper_data_dev:
+  #   name: ${PROJECT_NAME:-boilerplate}_zookeeper_data_dev
+  # zookeeper_log_dev:
+  #   name: ${PROJECT_NAME:-boilerplate}_zookeeper_log_dev
+  # kafka_data_dev:
+  #   name: ${PROJECT_NAME:-boilerplate}_kafka_data_dev
+  # meilisearch_data_dev:
+  #   name: ${PROJECT_NAME:-boilerplate}_meilisearch_data_dev
+
+networks:
+  app-network-dev:
+    name: ${PROJECT_NAME:-boilerplate}-network-dev
+    driver: bridge

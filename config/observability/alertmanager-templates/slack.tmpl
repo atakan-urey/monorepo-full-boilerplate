@@ -1,0 +1,39 @@
+{{ define "slack.title" }}
+{{ if eq .Status "firing" }}
+{{ if eq .CommonLabels.severity "critical" }}🔥 CRITICAL{{ else if eq .CommonLabels.severity "warning" }}⚠️ Warning{{ else }}ℹ️ Info{{ end }}: {{ .CommonLabels.alertname }}
+{{ else }}
+✅ Resolved: {{ .CommonLabels.alertname }}
+{{ end }}
+{{ end }}
+
+{{ define "slack.text" }}
+*Service:* {{ .CommonLabels.job }}
+*Severity:* {{ .CommonLabels.severity }}
+*Status:* {{ .Status | toUpper }}
+{{ if .CommonAnnotations.summary }}
+*Summary:* {{ .CommonAnnotations.summary }}
+{{ end }}
+{{ if .CommonAnnotations.description }}
+*Description:* {{ .CommonAnnotations.description }}
+{{ end }}
+{{ if and .CommonAnnotations.runbook (eq .Status "firing") }}
+*Runbook:*
+```
+{{ .CommonAnnotations.runbook }}
+```
+{{ end }}
+*Alerts:*
+{{ range .Alerts }}
+  • {{ .Labels.alertname }} ({{ .Status }})
+    Started: {{ .StartsAt.Format "2006-01-02 15:04:05" }}
+{{ if eq .Status "resolved" }}    Ended: {{ .EndsAt.Format "2006-01-02 15:04:05" }}{{ end }}
+{{ end }}
+{{ end }}
+
+{{ define "slack.color" }}
+{{ if eq .Status "firing" }}
+{{ if eq .CommonLabels.severity "critical" }}danger{{ else if eq .CommonLabels.severity "warning" }}warning{{ else }}#439FE0{{ end }}
+{{ else }}
+good
+{{ end }}
+{{ end }}

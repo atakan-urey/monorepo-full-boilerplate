@@ -1,0 +1,42 @@
+# Login Flow E2E Test
+# Tests the complete login flow from start to home screen
+
+appId: ${APP_ID}
+---
+# Launch fresh app
+- launchApp:
+    clearState: true
+
+# Verify welcome/onboarding screen
+- assertVisible: 'Welcome'
+
+# Navigate to login
+- tapOn:
+    id: 'login-button'
+    optional: false
+
+# Wait for login screen
+- assertVisible: 'Sign In'
+
+# Enter credentials
+- tapOn:
+    id: 'email-input'
+- inputText: 'test@example.com'
+- hideKeyboard
+
+- tapOn:
+    id: 'password-input'
+- inputText: 'TestPassword123!'
+- hideKeyboard
+
+# Submit login
+- tapOn:
+    id: 'submit-button'
+
+# Wait for authentication and verify successful login - home screen visible
+- assertVisible:
+    text: 'Home'
+    timeout: 5000
+
+# Take screenshot for verification
+- takeScreenshot: 'login-success'

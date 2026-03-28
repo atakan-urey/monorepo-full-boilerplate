@@ -1,0 +1,51 @@
+# OTP Verification Flow E2E Test
+# Tests OTP input and verification
+
+appId: ${APP_ID}
+---
+# Assumes app is launched and at OTP screen
+# Run after login-flow or registration-flow
+
+# Verify OTP screen
+- assertVisible: "Enter OTP"
+
+# Enter OTP digits
+- tapOn:
+    id: "otp-input-0"
+- inputText: "1"
+
+- tapOn:
+    id: "otp-input-1"
+- inputText: "2"
+
+- tapOn:
+    id: "otp-input-2"
+- inputText: "3"
+
+- tapOn:
+    id: "otp-input-3"
+- inputText: "4"
+
+- tapOn:
+    id: "otp-input-4"
+- inputText: "5"
+
+- tapOn:
+    id: "otp-input-5"
+- inputText: "6"
+
+# Hide keyboard
+- hideKeyboard
+
+# Verify button (auto-submit or manual)
+- tapOn:
+    id: "verify-otp-button"
+    optional: true
+
+# Wait for verification
+- wait: 2000
+
+# Verify success
+- assertVisible: "Home|Dashboard|Verified"
+
+- takeScreenshot: "otp-verification-success"

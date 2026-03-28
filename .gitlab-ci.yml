@@ -1,0 +1,6 @@
+# GitLab CI/CD Configuration
+# Main configuration is in devops/ci-cd/gitlab/.gitlab-ci.yml
+# This file includes it for GitLab to detect
+
+include:
+  - local: 'devops/ci-cd/gitlab/.gitlab-ci.yml'

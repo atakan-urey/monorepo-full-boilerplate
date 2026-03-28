@@ -1,0 +1,223 @@
+# Production Environment Configuration
+# Manual promotion from staging
+
+.production_rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+      when: manual
+    - when: never
+
+# Pre-production checks
+pre-deploy:production:
+  stage: deploy
+  image: alpine:3.19
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+  script:
+    - |
+      echo "🔒 Pre-production deployment checklist"
+      echo ""
+      echo "Please verify the following before proceeding:"
+      echo "  ✓ All tests passed on staging"
+      echo "  ✓ Smoke tests passed on staging"
+      echo "  ✓ No blocking issues in issue tracker"
+      echo "  ✓ Database migrations tested"
+      echo "  ✓ Rollback procedure verified"
+      echo "  ✓ On-call engineer notified"
+      echo ""
+      echo "Staging URL: https://staging-api.example.com"
+      echo "Commit: $CI_COMMIT_SHA"
+      echo "Branch: $CI_COMMIT_BRANCH"
+      echo ""
+      echo "If all checks pass, approve the 'deploy:production' job."
+  environment:
+    name: production
+    action: prepare
+
+deploy:production:
+  extends:
+    - .deploy_template
+    - .production_rules
+  stage: deploy
+  needs:
+    - job: pre-deploy:production
+      optional: true
+    - job: deploy:staging
+      optional: true
+  variables:
+    DEPLOY_ENV: production
+    SERVICE_NAME: api-service
+    IMAGE_TAG: $CI_COMMIT_SHA
+    KUBE_NAMESPACE: production
+  environment:
+    name: production
+    url: https://api.example.com
+  script:
+    - |
+      echo "🚀 Deploying to Production"
+      echo "Image: $CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG"
+      echo ""
+
+      # Take database backup before deployment
+      if [ -n "$DB_BACKUP_ENABLED" ]; then
+        echo "📦 Creating database backup..."
+        # Add your backup command here
+      fi
+
+      # Kubernetes rolling deployment
+      if [ -n "$KUBE_API_URL" ]; then
+        kubectl config set-cluster prod-cluster --server="$KUBE_API_URL" --insecure-skip-tls-verify=true
+        kubectl config set-credentials gitlab --token="$KUBE_TOKEN_PROD"
+        kubectl config set-context prod --cluster=prod-cluster --user=gitlab --namespace=$KUBE_NAMESPACE
+        kubectl config use-context prod
+
+        # Set deployment with rolling update strategy
+        kubectl set image deployment/$SERVICE_NAME \
+          $SERVICE_NAME=$CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG \
+          --namespace=$KUBE_NAMESPACE
+
+        # Monitor rollout
+        kubectl rollout status deployment/$SERVICE_NAME \
+          --namespace=$KUBE_NAMESPACE \
+          --timeout=600s
+      fi
+
+      echo "✅ Production deployment complete"
+
+health-check:production:
+  extends:
+    - .health_check_template
+  stage: deploy
+  needs:
+    - job: deploy:production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: on_success
+  variables:
+    DEPLOY_ENV: production
+    HEALTH_URL: https://api.example.com/health
+  allow_failure: false
+
+smoke-test:production:
+  extends:
+    - .smoke_test_template
+  stage: deploy
+  needs:
+    - job: health-check:production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: on_success
+  variables:
+    DEPLOY_ENV: production
+    API_URL: https://api.example.com
+  allow_failure: false
+
+notify:production:success:
+  extends:
+    - .notify_template
+  stage: deploy
+  needs:
+    - job: smoke-test:production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: on_success
+  variables:
+    DEPLOY_ENV: production
+    SERVICE_NAME: api-service
+    IMAGE_TAG: $CI_COMMIT_SHA
+    NOTIFICATION_MESSAGE: '🎉 Production deployment successful!'
+    NOTIFICATION_COLOR: 'good'
+
+notify:production:failure:
+  extends:
+    - .notify_template
+  stage: deploy
+  needs:
+    - job: deploy:production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: on_failure
+  variables:
+    DEPLOY_ENV: production
+    SERVICE_NAME: api-service
+    IMAGE_TAG: $CI_COMMIT_SHA
+    NOTIFICATION_MESSAGE: '🚨 Production deployment FAILED! Initiating rollback...'
+    NOTIFICATION_COLOR: 'danger'
+
+rollback:production:
+  extends:
+    - .rollback_template
+  stage: deploy
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+  variables:
+    DEPLOY_ENV: production
+    SERVICE_NAME: api-service
+    KUBE_NAMESPACE: production
+  environment:
+    name: production
+    action: stop
+  script:
+    - |
+      echo "⚠️ PRODUCTION ROLLBACK INITIATED"
+      echo ""
+      echo "Rolling back $SERVICE_NAME in production..."
+
+      kubectl config set-cluster prod-cluster --server="$KUBE_API_URL" --insecure-skip-tls-verify=true
+      kubectl config set-credentials gitlab --token="$KUBE_TOKEN_PROD"
+      kubectl config set-context prod --cluster=prod-cluster --user=gitlab --namespace=$KUBE_NAMESPACE
+      kubectl config use-context prod
+
+      # Get current revision for logging
+      CURRENT_REVISION=$(kubectl rollout history deployment/$SERVICE_NAME -n $KUBE_NAMESPACE | tail -2 | head -1 | awk '{print $1}')
+      echo "Current revision: $CURRENT_REVISION"
+
+      # Perform rollback
+      kubectl rollout undo deployment/$SERVICE_NAME --namespace=$KUBE_NAMESPACE
+
+      # Wait for rollback to complete
+      kubectl rollout status deployment/$SERVICE_NAME \
+        --namespace=$KUBE_NAMESPACE \
+        --timeout=300s
+
+      NEW_REVISION=$(kubectl rollout history deployment/$SERVICE_NAME -n $KUBE_NAMESPACE | tail -2 | head -1 | awk '{print $1}')
+      echo "✅ Rolled back to revision: $NEW_REVISION"
+
+# Canary deployment for production
+deploy:production:canary:
+  extends:
+    - .canary_deploy_template
+  stage: deploy
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+  variables:
+    DEPLOY_ENV: production
+    SERVICE_NAME: api-service
+    IMAGE_TAG: $CI_COMMIT_SHA
+    KUBE_NAMESPACE: production
+  environment:
+    name: production-canary
+    url: https://canary-api.example.com
+
+promote:production:canary:
+  extends:
+    - .promote_canary_template
+  stage: deploy
+  needs:
+    - job: deploy:production:canary
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+  variables:
+    DEPLOY_ENV: production
+    SERVICE_NAME: api-service
+    IMAGE_TAG: $CI_COMMIT_SHA
+    KUBE_NAMESPACE: production
+  environment:
+    name: production
+    url: https://api.example.com

@@ -1,0 +1,36 @@
+{
+  "required": "This field is required",
+  "string": {
+    "min": "Must be at least {{min}} characters",
+    "max": "Must be at most {{max}} characters",
+    "email": "Please enter a valid email address",
+    "url": "Please enter a valid URL",
+    "uuid": "Please enter a valid UUID"
+  },
+  "number": {
+    "min": "Must be at least {{min}}",
+    "max": "Must be at most {{max}}",
+    "positive": "Must be a positive number",
+    "negative": "Must be a negative number",
+    "integer": "Must be an integer"
+  },
+  "date": {
+    "invalid": "Invalid date",
+    "future": "Must be a future date",
+    "past": "Must be a past date"
+  },
+  "array": {
+    "min": "Must contain at least {{min}} items",
+    "max": "Must contain at most {{max}} items",
+    "nonempty": "Must contain at least one item"
+  },
+  "password": {
+    "min": "Password must be at least {{min}} characters",
+    "lowercase": "Password must contain at least one lowercase letter",
+    "uppercase": "Password must contain at least one uppercase letter",
+    "number": "Password must contain at least one number",
+    "special": "Password must contain at least one special character"
+  },
+  "confirmPassword": "Passwords do not match",
+  "acceptTerms": "You must accept the terms and conditions"
+}

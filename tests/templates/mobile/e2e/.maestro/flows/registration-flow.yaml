@@ -1,0 +1,63 @@
+# Registration Flow E2E Test
+# Tests the complete user registration flow
+
+appId: ${APP_ID}
+---
+# Launch fresh app
+- launchApp:
+    clearState: true
+
+# Navigate to registration
+- tapOn: "Create Account"
+
+# Verify registration screen
+- assertVisible: "Sign Up"
+
+# Fill registration form
+- tapOn:
+    id: "name-input"
+- inputText: "Test User"
+- hideKeyboard
+
+- tapOn:
+    id: "email-input"
+- inputText: "newuser@example.com"
+- hideKeyboard
+
+- tapOn:
+    id: "phone-input"
+- inputText: "+905551234567"
+- hideKeyboard
+
+- tapOn:
+    id: "password-input"
+- inputText: "SecurePass123!"
+- hideKeyboard
+
+- tapOn:
+    id: "confirm-password-input"
+- inputText: "SecurePass123!"
+- hideKeyboard
+
+# Accept terms
+- tapOn:
+    id: "terms-checkbox"
+
+# Submit registration
+- tapOn:
+    id: "register-button"
+
+# Wait for processing
+- wait: 3000
+
+# Verify OTP screen (if applicable)
+- assertVisible:
+    text: "Enter Verification Code"
+    optional: true
+
+# Or verify success message
+- assertVisible:
+    text: "Account Created|Verify Email"
+    regex: true
+
+- takeScreenshot: "registration-success"

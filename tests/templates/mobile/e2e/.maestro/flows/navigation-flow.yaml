@@ -1,0 +1,47 @@
+# Navigation Flow E2E Test
+# Tests bottom tab navigation and screen transitions
+
+appId: ${APP_ID}
+---
+# Run login sub-flow first
+- runFlow: ./subflows/login-subflow.yaml
+
+# Verify home screen
+- assertVisible: "Home"
+
+# Navigate to different tabs
+- tapOn:
+    id: "tab-search"
+- assertVisible: "Search"
+- takeScreenshot: "tab-search"
+
+- tapOn:
+    id: "tab-favorites"
+- assertVisible: "Favorites"
+- takeScreenshot: "tab-favorites"
+
+- tapOn:
+    id: "tab-notifications"
+- assertVisible: "Notifications"
+- takeScreenshot: "tab-notifications"
+
+- tapOn:
+    id: "tab-profile"
+- assertVisible: "Profile"
+- takeScreenshot: "tab-profile"
+
+# Return to home
+- tapOn:
+    id: "tab-home"
+- assertVisible: "Home"
+
+# Test back navigation
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "settings-button"
+- assertVisible: "Settings"
+- back
+- assertVisible: "Profile"
+
+- takeScreenshot: "navigation-complete"

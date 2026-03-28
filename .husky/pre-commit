@@ -1,0 +1,5 @@
+# Secret detection (runs first - blocks if secrets found)
+./scripts/detect-secrets.sh
+
+# Lint staged files
+pnpm lint-staged

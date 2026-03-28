@@ -1,0 +1,108 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["tsconfig.base.json"],
+  "globalEnv": ["NODE_ENV", "CI"],
+  "globalPassThroughEnv": ["npm_lifecycle_event"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
+      "inputs": [
+        "src/**",
+        "tsconfig.json",
+        "tsup.config.*",
+        "next.config.*",
+        "vite.config.*",
+        "package.json"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "inputs": ["src/**", "tsconfig.json", "package.json"]
+    },
+    "lint": {
+      "dependsOn": [],
+      "outputs": [],
+      "inputs": ["src/**", "eslint.config.*", ".eslintrc*", "package.json"]
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"],
+      "inputs": ["src/**", "jest.config.*", "vitest.config.*", "tsconfig.json", "package.json"],
+      "env": [
+        "DB_HOST",
+        "DB_PORT",
+        "DB_USER",
+        "DB_PASSWORD",
+        "DB_NAME",
+        "MONGODB_URI",
+        "REDIS_URL",
+        "REDIS_HOST",
+        "REDIS_PORT",
+        "JWT_SECRET"
+      ]
+    },
+    "test:coverage": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"],
+      "inputs": ["src/**", "jest.config.*", "vitest.config.*", "tsconfig.json", "package.json"]
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "clean": {
+      "cache": false
+    },
+    "format": {
+      "cache": false
+    },
+    "@boilerplate/nextjs-template#build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**"],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "next.config.*",
+        "tsconfig.json",
+        "postcss.config.*",
+        "tailwind.config.*",
+        "package.json"
+      ],
+      "env": ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_SKIP_AUTH"]
+    },
+    "@boilerplate/dashboard-template#build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**"],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "next.config.*",
+        "tsconfig.json",
+        "postcss.config.*",
+        "tailwind.config.*",
+        "package.json"
+      ],
+      "env": ["NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_SKIP_AUTH", "BASEPATH"]
+    },
+    "@boilerplate/react-vite-template#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "index.html",
+        "vite.config.*",
+        "tsconfig.json",
+        "tsconfig.app.json",
+        "tsconfig.node.json",
+        "postcss.config.*",
+        "tailwind.config.*",
+        "package.json"
+      ],
+      "env": ["VITE_API_URL"]
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# Build stage
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Install pnpm
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+# Copy workspace files
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY packages/shared/frontend/package.json ./packages/shared/frontend/
+COPY packages/shared/types/package.json ./packages/shared/types/
+COPY packages/frontend/nextjs-template/package.json ./packages/frontend/nextjs-template/
+
+# Install dependencies
+RUN pnpm install --frozen-lockfile
+
+# Copy source files
+COPY packages/shared/frontend ./packages/shared/frontend
+COPY packages/shared/types ./packages/shared/types
+COPY packages/frontend/nextjs-template ./packages/frontend/nextjs-template
+COPY tsconfig.base.json ./
+
+# Build shared packages
+RUN pnpm --filter @boilerplate/types build
+RUN pnpm --filter @boilerplate/shared-frontend build
+
+# Build args for environment variables
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+
+# Build Next.js app
+RUN pnpm --filter @boilerplate/nextjs-template build
+
+# Production stage
+FROM node:20-alpine AS production
+
+WORKDIR /app
+
+# Create non-root user
+RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
+
+# Copy built files
+COPY --from=builder /app/packages/frontend/nextjs-template/.next/standalone ./
+COPY --from=builder /app/packages/frontend/nextjs-template/.next/static ./.next/static
+COPY --from=builder /app/packages/frontend/nextjs-template/public ./public
+
+# Set ownership
+RUN chown -R nextjs:nodejs /app
+
+USER nextjs
+
+EXPOSE 3000
+
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+
+CMD ["node", "server.js"]

@@ -1,0 +1,121 @@
+name: ${PROJECT_NAME:-boilerplate}
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${PROJECT_NAME:-boilerplate}-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-myapp}
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-postgres}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: ${PROJECT_NAME:-boilerplate}-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # Backend API
+  api:
+    build:
+      context: ../..
+      dockerfile: devops/docker/Dockerfile.backend
+    container_name: ${PROJECT_NAME:-boilerplate}-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-myapp}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - '3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  # Frontend Web
+  web:
+    build:
+      context: ../..
+      dockerfile: devops/docker/Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000/api/v1}
+    container_name: ${PROJECT_NAME:-boilerplate}-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    ports:
+      - '3001:3000'
+    depends_on:
+      - api
+    networks:
+      - app-network
+
+  # Meilisearch (optional - uncomment if needed)
+  # meilisearch:
+  #   image: getmeili/meilisearch:v1.11
+  #   container_name: ${PROJECT_NAME:-boilerplate}-meilisearch
+  #   restart: unless-stopped
+  #   environment:
+  #     MEILI_ENV: production
+  #     MEILI_MASTER_KEY: ${MEILISEARCH_MASTER_KEY}
+  #     MEILI_NO_ANALYTICS: 'true'
+  #   ports:
+  #     - '${MEILISEARCH_PORT:-7700}:7700'
+  #   volumes:
+  #     - meilisearch_data:/meili_data
+  #   healthcheck:
+  #     test: ['CMD', 'curl', '-f', 'http://localhost:7700/health']
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #   networks:
+  #     - app-network
+
+volumes:
+  postgres_data:
+    name: ${PROJECT_NAME:-boilerplate}_postgres_data
+  redis_data:
+    name: ${PROJECT_NAME:-boilerplate}_redis_data
+  # meilisearch_data:
+  #   name: ${PROJECT_NAME:-boilerplate}_meilisearch_data
+
+networks:
+  app-network:
+    name: ${PROJECT_NAME:-boilerplate}-network
+    driver: bridge

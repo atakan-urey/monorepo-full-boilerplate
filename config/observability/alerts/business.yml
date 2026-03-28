@@ -1,0 +1,117 @@
+# Business Metrics Alert Rules
+# Application-specific business metric alerts
+
+groups:
+  - name: business_metrics
+    interval: 60s
+    rules:
+      # ============ User Activity ============
+      
+      - alert: NoActiveUsers
+        expr: active_users_total == 0
+        for: 15m
+        labels:
+          severity: warning
+          category: business
+        annotations:
+          summary: "No active users detected"
+          description: "No users have been active in the last 15 minutes during business hours"
+          runbook: "Verify service accessibility and check for authentication issues"
+
+      - alert: UnusuallyLowTraffic
+        expr: |
+          rate(http_requests_total[1h]) 
+          < 
+          (avg_over_time(rate(http_requests_total[1h])[24h:1h]) * 0.3)
+        for: 30m
+        labels:
+          severity: warning
+          category: business
+        annotations:
+          summary: "Traffic is unusually low"
+          description: "Request rate is 70% below the 24-hour average"
+          runbook: "Check for external issues (DNS, CDN, marketing campaigns ending)"
+
+      # ============ Authentication ============
+      
+      - alert: HighLoginFailureRate
+        expr: |
+          (
+            rate(auth_login_failures_total[5m])
+            /
+            rate(auth_login_attempts_total[5m])
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "High login failure rate"
+          description: "More than 50% of login attempts are failing"
+          runbook: "Check for brute force attacks or authentication service issues"
+
+      - alert: PossibleBruteForce
+        expr: rate(auth_login_failures_total[1m]) > 100
+        for: 2m
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Possible brute force attack detected"
+          description: "More than 100 login failures per minute"
+          runbook: "Enable IP blocking, check fail2ban, review logs for attack patterns"
+
+      # ============ API Rate Limiting ============
+      
+      - alert: HighRateLimitHits
+        expr: rate(rate_limit_hits_total[5m]) > 100
+        for: 5m
+        labels:
+          severity: warning
+          category: capacity
+        annotations:
+          summary: "High rate limit hit count"
+          description: "Many requests are being rate limited"
+          runbook: "Check for misbehaving clients or consider increasing limits"
+
+      # ============ Payment/Transaction (Example) ============
+      
+      - alert: PaymentFailureRateHigh
+        expr: |
+          (
+            rate(payment_failures_total[5m])
+            /
+            rate(payment_attempts_total[5m])
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          category: business
+        annotations:
+          summary: "High payment failure rate"
+          description: "More than 10% of payments are failing"
+          runbook: "Check payment gateway status and API keys"
+
+      # ============ Queue Processing ============
+      
+      - alert: QueueBacklogGrowing
+        expr: rate(queue_messages_pending[5m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+          category: processing
+        annotations:
+          summary: "Queue backlog is growing"
+          description: "Queue {{ $labels.queue }} is not keeping up with incoming messages"
+          runbook: "Scale up workers or check for processing errors"
+
+      - alert: QueueProcessingErrors
+        expr: rate(queue_processing_errors_total[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          category: processing
+        annotations:
+          summary: "Queue processing errors detected"
+          description: "Queue {{ $labels.queue }} is experiencing processing errors"
+          runbook: "Check worker logs and dead letter queue"

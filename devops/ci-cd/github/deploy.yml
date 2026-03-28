@@ -1,0 +1,57 @@
+name: Deploy to Kubernetes
+
+on:
+  workflow_run:
+    workflows: ['Build and Push Docker Images']
+    types:
+      - completed
+    branches:
+      - main
+
+# Image registry and names — must match build-and-push.yml
+env:
+  REGISTRY: ghcr.io
+  API_IMAGE_NAME: ${{ github.repository }}/api
+  WEB_IMAGE_NAME: ${{ github.repository }}/web
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBECONFIG }}" | base64 -d > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+
+      - name: Update API deployment
+        run: |
+          kubectl set image deployment/api \
+            api=${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ github.sha }} \
+            -n boilerplate
+
+      - name: Update Web deployment
+        run: |
+          kubectl set image deployment/web \
+            web=${{ env.REGISTRY }}/${{ env.WEB_IMAGE_NAME }}:${{ github.sha }} \
+            -n boilerplate
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/api -n boilerplate --timeout=300s
+          kubectl rollout status deployment/web -n boilerplate --timeout=300s
+
+      - name: Verify deployment
+        run: |
+          kubectl get pods -n boilerplate
+          kubectl get services -n boilerplate

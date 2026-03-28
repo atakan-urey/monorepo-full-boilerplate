@@ -1,0 +1,52 @@
+import { defineConfig } from 'tsup';
+
+export default defineConfig({
+  entry: [
+    'src/index.ts',
+    'src/hooks/index.ts',
+    'src/utils/index.ts',
+    'src/forms/index.ts',
+    'src/query/index.ts',
+    'src/notifications/index.ts',
+    'src/charts/index.ts',
+    'src/animations/index.ts',
+    'src/errors/index.ts',
+    'src/components/index.ts',
+    'src/server/index.ts',
+    'src/auth/index.ts',
+    'src/mui/index.ts',
+    'src/custom-inputs/index.ts',
+    'src/dialogs/index.ts',
+    'src/card-statistics/index.ts',
+    'src/data-table/index.ts',
+    'src/misc-pages/index.ts',
+    'src/dropdowns/index.ts',
+    'src/theme/index.ts',
+    'src/i18n/index.ts',
+  ],
+  format: ['cjs', 'esm'],
+  dts: true,
+  clean: true,
+  sourcemap: true,
+  splitting: false,
+  treeshake: true,
+  esbuildOptions(options) {
+    // Inject React namespace for classic JSX transform (React.createElement)
+    options.inject = [...(options.inject ?? []), './react-shim.js'];
+  },
+  external: [
+    'react',
+    'react-dom',
+    'react-router-dom',
+    'zod',
+    '@tanstack/react-query-devtools',
+    '@mui/material',
+    '@mui/lab',
+    '@emotion/react',
+    '@emotion/styled',
+    '@tanstack/react-table',
+    'i18next',
+    'react-i18next',
+    '@boilerplate/i18n',
+  ],
+});

@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@boilerplate/shared-frontend": ["../../shared/frontend/src/index.ts"],
+      "@boilerplate/shared-frontend/*": ["../../shared/frontend/src/*"],
+      "@boilerplate/types": ["../../shared/types/src/index.ts"],
+      "@boilerplate/types/*": ["../../shared/types/src/*"],
+      "@boilerplate/i18n": ["../../shared/i18n/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

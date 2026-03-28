@@ -1,0 +1,36 @@
+{
+  "required": "Bu alan zorunludur",
+  "string": {
+    "min": "En az {{min}} karakter olmalıdır",
+    "max": "En fazla {{max}} karakter olabilir",
+    "email": "Geçerli bir e-posta adresi girin",
+    "url": "Geçerli bir URL girin",
+    "uuid": "Geçerli bir UUID girin"
+  },
+  "number": {
+    "min": "En az {{min}} olmalıdır",
+    "max": "En fazla {{max}} olabilir",
+    "positive": "Pozitif bir sayı olmalıdır",
+    "negative": "Negatif bir sayı olmalıdır",
+    "integer": "Tam sayı olmalıdır"
+  },
+  "date": {
+    "invalid": "Geçersiz tarih",
+    "future": "Gelecekte bir tarih olmalıdır",
+    "past": "Geçmişte bir tarih olmalıdır"
+  },
+  "array": {
+    "min": "En az {{min}} öğe içermelidir",
+    "max": "En fazla {{max}} öğe içerebilir",
+    "nonempty": "En az bir öğe içermelidir"
+  },
+  "password": {
+    "min": "Şifre en az {{min}} karakter olmalıdır",
+    "lowercase": "Şifre en az bir küçük harf içermelidir",
+    "uppercase": "Şifre en az bir büyük harf içermelidir",
+    "number": "Şifre en az bir rakam içermelidir",
+    "special": "Şifre en az bir özel karakter içermelidir"
+  },
+  "confirmPassword": "Şifreler eşleşmiyor",
+  "acceptTerms": "Kullanım koşullarını kabul etmelisiniz"
+}

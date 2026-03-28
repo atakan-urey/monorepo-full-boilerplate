@@ -1,0 +1,9 @@
+packages:
+  # Backend packages
+  - packages/backend/**
+  # Frontend packages
+  - packages/frontend/**
+  # Mobile packages
+  - packages/mobile/**
+  # Shared packages (used across all platforms)
+  - packages/shared/**

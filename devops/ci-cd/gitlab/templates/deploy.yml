@@ -1,0 +1,219 @@
+# Reusable deployment job template
+# Include this in your main .gitlab-ci.yml
+
+.deploy_template:
+  image: docker:24-dind
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ''
+  before_script:
+    - docker info
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - |
+      echo "🚀 Deploying $SERVICE_NAME to $DEPLOY_ENV"
+
+      # Pull the latest image
+      docker pull $CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG
+
+      # Tag for environment
+      docker tag $CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG $CI_REGISTRY_IMAGE/$SERVICE_NAME:$DEPLOY_ENV
+      docker push $CI_REGISTRY_IMAGE/$SERVICE_NAME:$DEPLOY_ENV
+
+      echo "✅ Deployment complete"
+  after_script:
+    - echo "Deploy finished at $(date)"
+
+# Kubernetes deployment template
+.deploy_k8s_template:
+  image: bitnami/kubectl:latest
+  before_script:
+    - kubectl config set-cluster k8s-cluster --server="$KUBE_API_URL" --insecure-skip-tls-verify=true
+    - kubectl config set-credentials gitlab --token="$KUBE_TOKEN"
+    - kubectl config set-context default --cluster=k8s-cluster --user=gitlab --namespace=$KUBE_NAMESPACE
+    - kubectl config use-context default
+  script:
+    - |
+      echo "🚀 Deploying to Kubernetes: $DEPLOY_ENV"
+
+      # Update deployment with new image
+      kubectl set image deployment/$SERVICE_NAME \
+        $SERVICE_NAME=$CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG \
+        --namespace=$KUBE_NAMESPACE
+
+      # Wait for rollout
+      kubectl rollout status deployment/$SERVICE_NAME \
+        --namespace=$KUBE_NAMESPACE \
+        --timeout=300s
+
+      echo "✅ Kubernetes deployment complete"
+
+# Health check template
+.health_check_template:
+  image: curlimages/curl:latest
+  script:
+    - |
+      echo "🔍 Running health checks for $DEPLOY_ENV"
+
+      MAX_RETRIES=30
+      RETRY_INTERVAL=10
+
+      for i in $(seq 1 $MAX_RETRIES); do
+        echo "Attempt $i/$MAX_RETRIES"
+
+        HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$HEALTH_URL" || echo "000")
+
+        if [ "$HTTP_STATUS" = "200" ]; then
+          echo "✅ Health check passed"
+          exit 0
+        fi
+
+        echo "Health check returned $HTTP_STATUS, retrying in ${RETRY_INTERVAL}s..."
+        sleep $RETRY_INTERVAL
+      done
+
+      echo "❌ Health check failed after $MAX_RETRIES attempts"
+      exit 1
+
+# Rollback template
+.rollback_template:
+  image: bitnami/kubectl:latest
+  before_script:
+    - kubectl config set-cluster k8s-cluster --server="$KUBE_API_URL" --insecure-skip-tls-verify=true
+    - kubectl config set-credentials gitlab --token="$KUBE_TOKEN"
+    - kubectl config set-context default --cluster=k8s-cluster --user=gitlab --namespace=$KUBE_NAMESPACE
+    - kubectl config use-context default
+  script:
+    - |
+      echo "⚠️ Rolling back deployment: $SERVICE_NAME in $DEPLOY_ENV"
+
+      # Get current revision
+      CURRENT_REVISION=$(kubectl rollout history deployment/$SERVICE_NAME -n $KUBE_NAMESPACE | tail -2 | head -1 | awk '{print $1}')
+      echo "Current revision: $CURRENT_REVISION"
+
+      # Rollback
+      kubectl rollout undo deployment/$SERVICE_NAME --namespace=$KUBE_NAMESPACE
+
+      # Wait for rollback
+      kubectl rollout status deployment/$SERVICE_NAME \
+        --namespace=$KUBE_NAMESPACE \
+        --timeout=300s
+
+      NEW_REVISION=$(kubectl rollout history deployment/$SERVICE_NAME -n $KUBE_NAMESPACE | tail -2 | head -1 | awk '{print $1}')
+      echo "✅ Rolled back to revision: $NEW_REVISION"
+  when: manual
+
+# Smoke test template
+.smoke_test_template:
+  image: node:20-alpine
+  before_script:
+    - npm install -g newman
+  script:
+    - |
+      echo "🧪 Running smoke tests for $DEPLOY_ENV"
+
+      if [ -f "tests/postman/smoke-tests.json" ]; then
+        newman run tests/postman/smoke-tests.json \
+          --environment tests/postman/environments/$DEPLOY_ENV.json \
+          --reporters cli,junit \
+          --reporter-junit-export results/smoke-test-results.xml
+      else
+        echo "No Postman collection found, running basic checks..."
+        curl -f "$API_URL/health" || exit 1
+        curl -f "$API_URL/health/ready" || exit 1
+      fi
+
+      echo "✅ Smoke tests passed"
+  artifacts:
+    reports:
+      junit: results/smoke-test-results.xml
+    when: always
+
+# Canary deployment template
+.canary_deploy_template:
+  extends: .deploy_k8s_template
+  script:
+    - |
+      echo "🐤 Starting canary deployment for $SERVICE_NAME"
+
+      # Deploy canary with reduced replicas
+      kubectl set image deployment/$SERVICE_NAME-canary \
+        $SERVICE_NAME=$CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG \
+        --namespace=$KUBE_NAMESPACE || \
+      kubectl create deployment $SERVICE_NAME-canary \
+        --image=$CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG \
+        --replicas=1 \
+        --namespace=$KUBE_NAMESPACE
+
+      # Wait for canary rollout
+      kubectl rollout status deployment/$SERVICE_NAME-canary \
+        --namespace=$KUBE_NAMESPACE \
+        --timeout=120s
+
+      echo "✅ Canary deployed, monitoring for 5 minutes..."
+      sleep 300
+
+      # Check canary health
+      CANARY_POD=$(kubectl get pods -l app=$SERVICE_NAME-canary -n $KUBE_NAMESPACE -o jsonpath='{.items[0].metadata.name}')
+      kubectl logs $CANARY_POD -n $KUBE_NAMESPACE --tail=50
+
+# Promote canary to full deployment
+.promote_canary_template:
+  extends: .deploy_k8s_template
+  script:
+    - |
+      echo "⬆️ Promoting canary to full deployment"
+
+      # Update main deployment
+      kubectl set image deployment/$SERVICE_NAME \
+        $SERVICE_NAME=$CI_REGISTRY_IMAGE/$SERVICE_NAME:$IMAGE_TAG \
+        --namespace=$KUBE_NAMESPACE
+
+      kubectl rollout status deployment/$SERVICE_NAME \
+        --namespace=$KUBE_NAMESPACE \
+        --timeout=300s
+
+      # Remove canary
+      kubectl delete deployment $SERVICE_NAME-canary \
+        --namespace=$KUBE_NAMESPACE \
+        --ignore-not-found=true
+
+      echo "✅ Full deployment complete, canary removed"
+  when: manual
+
+# Notification template
+.notify_template:
+  image: curlimages/curl:latest
+  script:
+    - |
+      if [ -n "$SLACK_WEBHOOK_URL" ]; then
+        curl -X POST "$SLACK_WEBHOOK_URL" \
+          -H 'Content-Type: application/json' \
+          -d "{
+            \"text\": \"$NOTIFICATION_MESSAGE\",
+            \"attachments\": [{
+              \"color\": \"$NOTIFICATION_COLOR\",
+              \"fields\": [
+                {\"title\": \"Environment\", \"value\": \"$DEPLOY_ENV\", \"short\": true},
+                {\"title\": \"Service\", \"value\": \"$SERVICE_NAME\", \"short\": true},
+                {\"title\": \"Version\", \"value\": \"$IMAGE_TAG\", \"short\": true},
+                {\"title\": \"Pipeline\", \"value\": \"$CI_PIPELINE_URL\", \"short\": true}
+              ]
+            }]
+          }"
+      fi
+
+      if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+        curl -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+          -d "chat_id=$TELEGRAM_CHAT_ID" \
+          -d "parse_mode=HTML" \
+          -d "text=<b>$NOTIFICATION_MESSAGE</b>
+
+      Environment: $DEPLOY_ENV
+      Service: $SERVICE_NAME
+      Version: $IMAGE_TAG
+      Pipeline: $CI_PIPELINE_URL"
+      fi
+  when: always

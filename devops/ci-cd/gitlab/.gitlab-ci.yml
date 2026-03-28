@@ -1,0 +1,342 @@
+# GitLab CI/CD Configuration
+# ==========================
+# Complete pipeline for monorepo with TypeScript/Node.js
+#
+# Multi-Environment Support:
+# - Staging: Auto-deploy on main branch
+# - Production: Manual promotion with canary support
+#
+# Include modular templates for complex deployments:
+# include:
+#   - local: '/devops/ci-cd/gitlab/templates/deploy.yml'
+#   - local: '/devops/ci-cd/gitlab/environments/staging.yml'
+#   - local: '/devops/ci-cd/gitlab/environments/production.yml'
+
+stages:
+  - lint
+  - test
+  - integration
+  - e2e
+  - build
+  - security
+  - deploy
+
+# Global variables
+variables:
+  NODE_VERSION: '20'
+  PNPM_VERSION: '9'
+  # Cache keys
+  CACHE_KEY: '$CI_COMMIT_REF_SLUG'
+  # Docker
+  DOCKER_REGISTRY: 'registry.gitlab.com'
+  DOCKER_IMAGE_PREFIX: '$CI_PROJECT_PATH'
+
+# Default settings
+default:
+  image: node:${NODE_VERSION}-alpine
+  before_script:
+    - npm install -g pnpm@${PNPM_VERSION}
+    - pnpm config set store-dir .pnpm-store
+    - pnpm install --frozen-lockfile
+  cache:
+    key: ${CACHE_KEY}
+    paths:
+      - .pnpm-store
+      - node_modules/
+    policy: pull
+
+# ================================
+# TEMPLATES
+# ================================
+
+.only-main: &only-main
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+.only-mr: &only-mr
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+.only-tags: &only-tags
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/'
+
+# ================================
+# LINT STAGE
+# ================================
+
+lint:
+  stage: lint
+  timeout: 90 minutes
+  cache:
+    key: pnpm-$CI_COMMIT_REF_SLUG
+    paths:
+      - .pnpm-store
+      - node_modules/
+      - packages/**/node_modules/
+    policy: pull-push
+  script:
+    - pnpm build
+    - pnpm lint
+    - pnpm typecheck
+    - pnpm format:check
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+# ================================
+# TEST STAGE
+# ================================
+
+test:unit:
+  stage: test
+  needs: [lint]
+  script:
+    - pnpm build
+    - pnpm test:unit
+  allow_failure: true # Boilerplate: no tests yet
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+test:integration:
+  stage: integration
+  needs: [lint]
+  script:
+    - pnpm build
+    - pnpm test:integration
+  allow_failure: true # Boilerplate: no integration tests yet
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+test:e2e:
+  stage: e2e
+  needs: [test:integration]
+  script:
+    - pnpm build
+    - pnpm test:e2e
+  allow_failure: true # Boilerplate: no e2e tests yet
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+# ================================
+# BUILD STAGE
+# ================================
+
+build:
+  stage: build
+  needs: [lint]
+  script:
+    - pnpm build
+  artifacts:
+    paths:
+      - packages/**/dist/
+      - apps/**/dist/
+      - apps/**/.next/
+    expire_in: 1 day
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_TAG'
+
+# Docker builds - only run on version tags (requires registry setup)
+build:docker:api:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  needs: [lint]
+  variables:
+    DOCKER_TLS_CERTDIR: '/certs'
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+  script:
+    - |
+      docker build \
+        --cache-from "$CI_REGISTRY_IMAGE/api:latest" \
+        --tag "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA" \
+        --tag "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_REF_SLUG" \
+        --file devops/docker/Dockerfile.backend \
+        .
+    - docker push "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_REF_SLUG"
+  <<: *only-tags
+
+build:docker:web:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  needs: [lint]
+  variables:
+    DOCKER_TLS_CERTDIR: '/certs'
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+  script:
+    - |
+      docker build \
+        --cache-from "$CI_REGISTRY_IMAGE/web:latest" \
+        --tag "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHA" \
+        --tag "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_REF_SLUG" \
+        --file devops/docker/Dockerfile.frontend \
+        .
+    - docker push "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_REF_SLUG"
+  <<: *only-tags
+
+# ================================
+# SECURITY STAGE
+# ================================
+
+# Secret detection - blocks pipeline if secrets found
+security:secrets:
+  stage: security
+  needs: []
+  image: alpine:3.19
+  before_script:
+    - apk add --no-cache bash git grep
+  script:
+    - CI=true bash ./scripts/detect-secrets.sh
+  allow_failure: false # Block pipeline if secrets detected
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+security:sast:
+  stage: security
+  needs: []
+  image: python:3.12-slim
+  before_script:
+    - pip install semgrep --quiet
+  script:
+    - semgrep --config=auto --error --exclude='node_modules' --exclude='.pnpm-store' .
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+security:dependency:
+  stage: security
+  needs: [lint]
+  script:
+    - pnpm audit --audit-level=high
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ================================
+# DEPLOY STAGE
+# ================================
+
+# Deploy jobs - only run on version tags (requires K8s setup)
+deploy:staging:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  needs: [build:docker:api, build:docker:web]
+  environment:
+    name: staging
+    url: https://staging.example.com
+  before_script:
+    - mkdir -p ~/.kube
+    - echo "$KUBECONFIG_STAGING" | base64 -d > ~/.kube/config
+  script:
+    - kubectl set image deployment/api api=$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA -n staging
+    - kubectl set image deployment/web web=$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHA -n staging
+    - kubectl rollout status deployment/api -n staging --timeout=300s
+    - kubectl rollout status deployment/web -n staging --timeout=300s
+  <<: *only-tags
+
+deploy:production:
+  stage: deploy
+  image: bitnami/kubectl:latest
+  needs: [build:docker:api, build:docker:web]
+  environment:
+    name: production
+    url: https://example.com
+  before_script:
+    - mkdir -p ~/.kube
+    - echo "$KUBECONFIG_PRODUCTION" | base64 -d > ~/.kube/config
+  script:
+    - kubectl set image deployment/api api=$CI_REGISTRY_IMAGE/api:$CI_COMMIT_TAG -n production
+    - kubectl set image deployment/web web=$CI_REGISTRY_IMAGE/web:$CI_COMMIT_TAG -n production
+    - kubectl rollout status deployment/api -n production --timeout=300s
+    - kubectl rollout status deployment/web -n production --timeout=300s
+  when: manual
+  <<: *only-tags
+
+# ================================
+# PRODUCTION TEST SERVER DEPLOY
+# ================================
+# Deploy to production test server via Cloudflare Tunnel
+# Runner: production-test-server (shell executor)
+#
+# Required CI/CD Variables (Settings > CI/CD > Variables):
+#   - CF_API_TOKEN: Cloudflare API token (DNS edit permission)
+#   - PROJECT_NAME: Unique project identifier (e.g., myapp)
+#   - FRONTEND_PORT: Frontend port (e.g., 3100)
+#   - API_PORT: Backend API port (e.g., 3101)
+
+deploy:prod-test:
+  stage: deploy
+  needs: [] # Run independently, don't wait for other stages
+  tags:
+    - deploy
+    - production-test
+  before_script: [] # Skip default npm/pnpm setup - shell executor
+  variables:
+    # Default values - override in CI/CD Variables
+    PROJECT_NAME: ${CI_PROJECT_NAME}
+    FRONTEND_PORT: '3100'
+    API_PORT: '3101'
+    REDIS_PORT: '6319'
+    POSTGRES_PORT: '5412'
+  script:
+    - echo "🚀 Deploying ${PROJECT_NAME} to production test server..."
+    - echo "   Frontend port ${FRONTEND_PORT} → https://${PROJECT_NAME}.startjump.ai"
+    - echo "   API port ${API_PORT} → https://${PROJECT_NAME}-api.startjump.ai"
+
+    # Create project directory
+    - sudo mkdir -p /home/projects/${PROJECT_NAME}
+    - sudo chown -R gitlab-runner:gitlab-runner /home/projects/${PROJECT_NAME}
+
+    # Copy project files
+    - rsync -av --exclude='.git' --exclude='node_modules' --exclude='.pnpm-store' ./ /home/projects/${PROJECT_NAME}/
+
+    # Run deploy script
+    - cd /home/projects/${PROJECT_NAME}
+    - chmod +x scripts/deploy-prod-test.sh
+    - ./scripts/deploy-prod-test.sh "${PROJECT_NAME}" "${FRONTEND_PORT}" "${API_PORT}"
+
+    # Show container status
+    - docker ps --filter "name=${PROJECT_NAME}" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+  environment:
+    name: production-test
+    url: https://${PROJECT_NAME}.startjump.ai
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+      when: manual
+
+# Quick test job to verify runner connectivity
+test:runner:
+  stage: deploy
+  needs: []
+  tags:
+    - deploy
+    - production-test
+  before_script: []
+  script:
+    - echo "🏃 Runner test on production-test-server"
+    - hostname && whoami
+    - docker --version
+    - docker ps --format "table {{.Names}}\t{{.Status}}" | head -5
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+      when: manual
